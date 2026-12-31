@@ -6,10 +6,16 @@ import process from 'process';
  * Dev-server middleware to handle /api/gemini locally during `npm run dev`.
  * In production on Vercel, /api/gemini.ts is deployed as a native serverless function.
  */
-function geminiDevServerPlugin(): Plugin {
+function geminiDevServerPlugin(env: Record<string, string>): Plugin {
   return {
     name: 'gemini-dev-server',
     configureServer(server) {
+      if (!process.env.GEMINI_API_KEY && env.GEMINI_API_KEY) {
+        process.env.GEMINI_API_KEY = env.GEMINI_API_KEY;
+      }
+      if (!process.env.API_KEY && env.API_KEY) {
+        process.env.API_KEY = env.API_KEY;
+      }
       server.middlewares.use('/api/gemini', async (req, res) => {
         try {
           const { default: handler } = await server.ssrLoadModule('/api/gemini.ts');
@@ -32,7 +38,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
-      geminiDevServerPlugin(),
+      geminiDevServerPlugin(env),
     ],
     server: {
       host: '0.0.0.0',

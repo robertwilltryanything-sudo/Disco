@@ -164,35 +164,61 @@ const ListView: React.FC<ListViewProps> = ({ cds, onRequestAdd, onRequestEdit, c
     }
   }, [location.state, cds, navigate, onRequestEdit, onRequestAdd]);
 
+  const [rotationTick, setRotationTick] = useState(0);
+
+  useEffect(() => {
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        setRotationTick(t => t + 1);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, []);
+
   useEffect(() => {
     if (cds.length === 0) {
         if (featuredCd !== null) setFeaturedCd(null);
         return;
     }
 
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
     const storageKey = `disco_featured_album_${collectionMode}`;
     const now = new Date();
+    const nowMs = now.getTime();
     const today = now.toISOString().split('T')[0];
-    const isSunday = now.getDay() === 0;
 
-    const storedDataRaw = localStorage.getItem(storageKey);
-    let storedData: { cdId: string; date: string } | null = null;
-    
-    if (storedDataRaw) {
-      try {
+    let storedData: { cdId: string; date?: string; updatedAt?: number } | null = null;
+    try {
+      const storedDataRaw = localStorage.getItem(storageKey);
+      if (storedDataRaw) {
         storedData = JSON.parse(storedDataRaw);
-      } catch (e) {
+      }
+    } catch (e) {
+      try {
         localStorage.removeItem(storageKey);
+      } catch {
+        // Ignore storage cleanup errors
       }
     }
     
     const currentFeaturedInCollection = storedData ? cds.find(cd => cd.id === storedData.cdId) : null;
+    const isExpired = !storedData
+      || (typeof storedData.updatedAt === 'number'
+        ? nowMs - storedData.updatedAt >= ONE_DAY_MS
+        : storedData.date !== today);
     
     // Rotation logic:
     // 1. If no featured album exists.
-    // 2. If it is Sunday AND we haven't already performed a rotation TODAY.
+    // 2. If 24 hours have elapsed since the last rotation.
     // 3. If the currently featured album was deleted from the collection.
-    const needsRotation = !storedData || (isSunday && storedData.date !== today) || !currentFeaturedInCollection;
+    const needsRotation = isExpired || !currentFeaturedInCollection;
+
+    let activeUpdatedAt = typeof storedData?.updatedAt === 'number' ? storedData.updatedAt : nowMs;
 
     if (needsRotation) {
         let pool = cds;
@@ -203,10 +229,12 @@ const ListView: React.FC<ListViewProps> = ({ cds, onRequestAdd, onRequestEdit, c
         const newSelection = pool[randomIndex];
         
         if (newSelection) {
+            activeUpdatedAt = nowMs;
             try {
                 localStorage.setItem(storageKey, JSON.stringify({
                     cdId: newSelection.id,
                     date: today,
+                    updatedAt: nowMs,
                 }));
             } catch (e) {
                 console.warn('Failed to persist featured album:', e);
@@ -218,7 +246,14 @@ const ListView: React.FC<ListViewProps> = ({ cds, onRequestAdd, onRequestEdit, c
     } else if (currentFeaturedInCollection && featuredCd?.id !== currentFeaturedInCollection.id) {
         setFeaturedCd(currentFeaturedInCollection);
     }
-  }, [cds, collectionMode, featuredCd?.id]);
+
+    const remainingMs = Math.max(1000, ONE_DAY_MS - (nowMs - activeUpdatedAt));
+    const timer = window.setTimeout(() => {
+      setRotationTick(t => t + 1);
+    }, remainingMs);
+
+    return () => window.clearTimeout(timer);
+  }, [cds, collectionMode, featuredCd?.id, rotationTick]);
 
   useEffect(() => {
     window.scrollTo(0, 0);

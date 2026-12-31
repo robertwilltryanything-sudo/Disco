@@ -291,7 +291,7 @@ export default async function handler(req: any, res: any) {
   }
 
   // Sourced strictly from server environment variables (never prefixed with VITE_)
-  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY || '').trim();
   if (!apiKey) {
     return sendResponse(res, 503, {
       error: 'GEMINI_API_KEY is not configured on the server. Please add GEMINI_API_KEY to your environment variables.'
@@ -541,6 +541,9 @@ Respond ONLY with a JSON array of objects with these keys:
   } catch (error: any) {
     console.error('Gemini Serverless Function Error:', error);
     const msg = error?.message || String(error);
+    if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('API key not valid')) {
+      return sendResponse(res, 403, { error: 'The configured Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in your server settings.' });
+    }
     if (msg.includes('429') || msg.includes('QUOTA') || msg.includes('RESOURCE_EXHAUSTED')) {
       return sendResponse(res, 429, { error: 'Gemini quota exceeded. Please wait a moment and try again.' });
     }

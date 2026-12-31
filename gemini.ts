@@ -26,7 +26,10 @@ function handleApiError(error: any, operation: string): string {
     if (message.includes('429') || message.includes('QUOTA') || message.includes('RESOURCE_EXHAUSTED') || message.includes('quota')) {
         return "Quota exceeded. Please wait a moment.";
     }
-    if (message.includes('API_KEY') || message.includes('key not configured')) {
+    if (message.includes('rejected') || message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID') || message.includes('not valid')) {
+        return "The server's Gemini API key was rejected or lacks permission. Please check your key in Settings > Secrets or your deployment environment variables.";
+    }
+    if (message.includes('not configured')) {
         return "Gemini API key is not configured on the server. Please check your deployment settings.";
     }
     return message;
